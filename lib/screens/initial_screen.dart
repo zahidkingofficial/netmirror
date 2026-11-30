@@ -8,6 +8,8 @@ import 'package:netmirror/data/cookies_manager.dart';
 import 'package:netmirror/log.dart';
 import 'package:netmirror/provider/AudioTrackProvider.dart';
 import 'package:netmirror/data/options.dart';
+import 'package:netmirror/services/app_update.dart';
+import 'package:netmirror/services/app_update_service.dart';
 import 'package:netmirror/widgets/windows_titlebar_widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -92,14 +94,132 @@ class _InitialScreenState extends ConsumerState<InitialScreen> {
             if (newTHashT != null) {
               l.log("newTHashT: $newTHashT");
               CookiesManager.tHashT = newTHashT;
-              GoRouter.of(context).go(SettingsOptions.currentScreen, extra: 0);
+              await _continueToApp();
             }
           },
         );
       },
-      onSuccess: () {
-        GoRouter.of(context).go(SettingsOptions.currentScreen, extra: 0);
-      },
+      onSuccess: _continueToApp,
+    );
+  }
+
+  Future<void> _continueToApp() async {
+    try {
+      final update = await AppUpdateService.instance.checkForUpdate().timeout(
+        const Duration(seconds: 6),
+      );
+      if (update != null && mounted) {
+        await _showUpdatePrompt(update);
+      }
+    } catch (e) {
+      l.error("App update check failed: $e");
+    }
+
+    if (!mounted) return;
+    GoRouter.of(context).go(SettingsOptions.currentScreen, extra: 0);
+  }
+
+  Future<void> _showUpdatePrompt(AppUpdate update) async {
+    var isDownloading = false;
+    var progress = 0.0;
+    String? message;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          backgroundColor: const Color(0xFF171717),
+          title: const Text(
+            "Harry Flix update available",
+            style: TextStyle(color: Colors.white),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text("Version ${update.version} is ready to install."),
+                if (update.releaseNotes.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    update.releaseNotes.trim(),
+                    maxLines: 5,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+                if (isDownloading) ...[
+                  const SizedBox(height: 16),
+                  LinearProgressIndicator(
+                    value: progress > 0 ? progress : null,
+                    color: Colors.redAccent,
+                  ),
+                ],
+                if (message != null) ...[
+                  const SizedBox(height: 12),
+                  Text(message!),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text("Later"),
+            ),
+            FilledButton(
+              onPressed: isDownloading
+                  ? null
+                  : () async {
+                      setDialogState(() {
+                        isDownloading = true;
+                        progress = 0;
+                        message = null;
+                      });
+
+                      try {
+                        final apk = await AppUpdateService.instance
+                            .downloadUpdate(
+                              update,
+                              onProgress: (received, total) {
+                                if (dialogContext.mounted && total > 0) {
+                                  setDialogState(
+                                    () => progress = received / total,
+                                  );
+                                }
+                              },
+                            );
+                        final result = await AppUpdateService.instance
+                            .installUpdate(apk);
+                        if (!dialogContext.mounted) return;
+                        if (result == "permission_required") {
+                          setDialogState(
+                            () => message =
+                                "Allow Harry Flix to install apps in Android settings, then tap Install again.",
+                          );
+                        } else {
+                          Navigator.of(dialogContext).pop();
+                        }
+                      } catch (e) {
+                        if (dialogContext.mounted) {
+                          setDialogState(
+                            () => message =
+                                "The update could not be installed. Please try again.",
+                          );
+                        }
+                        l.error("App update download failed: $e");
+                      } finally {
+                        if (dialogContext.mounted) {
+                          setDialogState(() => isDownloading = false);
+                        }
+                      }
+                    },
+              child: Text(
+                isDownloading ? "Downloading…" : "Download & install",
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -119,7 +239,25 @@ class _InitialScreenState extends ConsumerState<InitialScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Image.asset("assets/logos/netflix.png", height: 120, width: 120),
+            RichText(
+              text: const TextSpan(
+                style: TextStyle(
+                  fontSize: 34,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.5,
+                ),
+                children: [
+                  TextSpan(
+                    text: "HARRY ",
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  TextSpan(
+                    text: "FLIX",
+                    style: TextStyle(color: Colors.redAccent),
+                  ),
+                ],
+              ),
+            ),
             const SizedBox(height: 20),
 
             // Show counter when ads are opened
