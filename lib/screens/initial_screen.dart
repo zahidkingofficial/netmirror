@@ -27,6 +27,7 @@ class _InitialScreenState extends ConsumerState<InitialScreen> {
   bool counterStarted = false;
   int counterSeconds = 35;
   Timer? _timer;
+  String? _startupError;
 
   @override
   void initState() {
@@ -41,12 +42,17 @@ class _InitialScreenState extends ConsumerState<InitialScreen> {
   }
 
   void startCounter({Function? onFinish}) {
+    if (!mounted) return;
     setState(() {
       counterStarted = true;
       counterSeconds = 35;
     });
 
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
       if (counterSeconds > 0) {
         setState(() {
           counterSeconds--;
@@ -58,49 +64,71 @@ class _InitialScreenState extends ConsumerState<InitialScreen> {
     });
   }
 
-  void _initial() async {
-    sp = await SharedPreferences.getInstance();
-    ref.read(audioTrackProvider.notifier).initial();
-    SettingsOptions.initialize(sp!);
-    CookiesManager.initialize();
+  void _showStartupError() {
+    if (!mounted) return;
+    setState(() {
+      _startupError =
+          "Couldn't connect to Harry Flix. Check your internet and try again.";
+    });
+  }
 
-    await CookiesManager.validate(
-      onAddOpen: startCounter,
-      handleAddOpenError: (String addHash) async {
-        // show message to user
+  Future<void> _initial() async {
+    _timer?.cancel();
+    if (mounted) {
+      setState(() {
+        _startupError = null;
+        counterStarted = false;
+        counterSeconds = 35;
+      });
+    }
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              "Error Open Add Automatically",
-              textAlign: TextAlign.center,
+    try {
+      sp = await SharedPreferences.getInstance();
+      ref.read(audioTrackProvider.notifier).initial();
+      SettingsOptions.initialize(sp!);
+      await CookiesManager.initialize();
+
+      await CookiesManager.validate(
+        onAddOpen: startCounter,
+        handleAddOpenError: (String addHash) async {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                "Opening the verification page in your browser",
+                textAlign: TextAlign.center,
+              ),
+              duration: Duration(milliseconds: 2500),
+              behavior: SnackBarBehavior.floating,
             ),
-            duration: const Duration(milliseconds: 2500),
-            behavior: SnackBarBehavior.floating,
-            padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            // width: 200,
-            margin: EdgeInsets.symmetric(vertical: 80, horizontal: 10),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(30),
-            ),
-          ),
-        );
+          );
 
-        final url = Uri.parse('$addUrl$addHash&a=y&t=0.2822303821745413');
-        await launchUrl(url);
-        startCounter(
-          onFinish: () async {
-            final newTHashT = await verifyAdd(addHash);
-            if (newTHashT != null) {
-              l.log("newTHashT: $newTHashT");
-              CookiesManager.tHashT = newTHashT;
-              await _continueToApp();
-            }
-          },
-        );
-      },
-      onSuccess: _continueToApp,
-    );
+          final url = Uri.parse('$addUrl$addHash&a=y&t=0.2822303821745413');
+          await launchUrl(url);
+          startCounter(
+            onFinish: () async {
+              try {
+                final newTHashT = await verifyAdd(addHash);
+                if (newTHashT != null) {
+                  l.log("newTHashT: $newTHashT");
+                  CookiesManager.tHashT = newTHashT;
+                  await _continueToApp();
+                } else {
+                  _showStartupError();
+                }
+              } catch (e) {
+                l.error("Verification failed: $e");
+                _showStartupError();
+              }
+            },
+          );
+        },
+        onFailure: _showStartupError,
+        onSuccess: _continueToApp,
+      );
+    } catch (e) {
+      l.error("App startup failed: $e");
+      _showStartupError();
+    }
   }
 
   Future<void> _continueToApp() async {
@@ -260,8 +288,24 @@ class _InitialScreenState extends ConsumerState<InitialScreen> {
             ),
             const SizedBox(height: 20),
 
-            // Show counter when ads are opened
-            if (counterStarted) ...[
+            if (_startupError != null) ...[
+              const Icon(Icons.wifi_off, color: Colors.redAccent, size: 36),
+              const SizedBox(height: 16),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 32),
+                child: Text(
+                  _startupError!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white, fontSize: 16),
+                ),
+              ),
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                onPressed: _initial,
+                icon: const Icon(Icons.refresh),
+                label: const Text("Retry"),
+              ),
+            ] else if (counterStarted) ...[
               const SizedBox(height: 30),
               Text(
                 "Please wait...",
