@@ -7,6 +7,8 @@ import 'package:netmirror/constants.dart';
 import 'package:netmirror/data/cookies_manager.dart';
 import 'package:shared_code/models/ott.dart';
 
+const _startupRequestTimeout = Duration(seconds: 15);
+
 Future<String> getInitial() async {
   final url = Uri.parse('$apiUrl/home?app=1');
   const headers = {
@@ -22,8 +24,9 @@ Future<String> getInitial() async {
 
   try {
     // final res = await http.get(url, headers: headers);
-    final res = await http.get(url, headers: headers);
-    print(res.body);
+    final res = await http
+        .get(url, headers: headers)
+        .timeout(_startupRequestTimeout);
     final status = res.statusCode;
     if (status != 200) throw Exception('http.get error: statusCode= $status');
     final setCookie = res.headers['set-cookie'];
@@ -43,7 +46,7 @@ Future<void> openAdd(String addhash) async {
   log("openAdd params: addhash=$addhash", name: "http");
   final url = Uri.parse('$addUrl$addhash&a=y&t=0.2822303821745413');
   log("add link: $url");
-  await http.get(url);
+  await http.get(url).timeout(_startupRequestTimeout);
 }
 
 Future<String?> verifyAdd(String addhash) async {
@@ -62,7 +65,9 @@ Future<String?> verifyAdd(String addhash) async {
   final data = {'verify': addhash};
   final url = Uri.parse('$apiUrl/verify2.php');
 
-  final res = await http.post(url, headers: headers, body: data);
+  final res = await http
+      .post(url, headers: headers, body: data)
+      .timeout(_startupRequestTimeout);
   final status = res.statusCode;
   if (status != 200) {
     log("Verify Add, ${res.body}");

@@ -250,7 +250,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 child: InkWell(
                   borderRadius: BorderRadius.circular(8),
                   onTap: () async {
-                    final uri = Uri.parse("https://netmirror.app");
+                    final uri = Uri.parse(
+                      "https://github.com/zahidkingofficial/netmirror/releases",
+                    );
                     if (await canLaunchUrl(uri)) {
                       await launchUrl(
                         uri,
@@ -275,10 +277,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       children: [
                         Padding(
                           padding: const EdgeInsets.all(8.0),
-                          child: Image.asset(
-                            "assets/logos/netmirror.png",
+                          child: Container(
                             height: 40,
                             width: 40,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: Colors.redAccent,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Text(
+                              "HF",
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                           ),
                         ),
                         const SizedBox(width: 16),
@@ -287,13 +300,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                "NetMirror",
+                                "Harry Flix",
                                 style: TextStyle(
                                   fontSize: 20,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
-                              Text("Official Netmirror Site"),
+                              Text("Updates and release notes"),
                             ],
                           ),
                         ),

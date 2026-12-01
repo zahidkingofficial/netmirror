@@ -83,30 +83,38 @@ class CookiesManager {
   }) async {
     if (isExpired) {
       log("t_hash_t is expired");
-      addHash = await getInitial();
+      try {
+        addHash = await getInitial();
+      } catch (e) {
+        log("Error getting initial session: $e");
+        await onFailure?.call();
+        return;
+      }
 
       try {
         await openAdd(_addhash!);
-        onAddOpen?.call();
+        await onAddOpen?.call();
         await Future.delayed(const Duration(seconds: 35), () async {
           try {
             final newTHashT = await verifyAdd(_addhash!);
             log("new t_hash_t $newTHashT");
             if (newTHashT != null) {
               tHashT = newTHashT;
-              onSuccess?.call();
+              await onSuccess?.call();
+            } else {
+              await onFailure?.call();
             }
           } catch (e) {
             log("exception in getting verify add $e");
-            onFailure?.call();
+            await onFailure?.call();
           }
         });
       } catch (e) {
         log("Error opening add link: $e");
-        handleAddOpenError?.call(_addhash!);
+        await handleAddOpenError?.call(_addhash!);
       }
     } else {
-      onSuccess?.call();
+      await onSuccess?.call();
     }
   }
 
